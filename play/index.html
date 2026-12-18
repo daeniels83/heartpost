@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Heartpost – a heartbeat for you</title>
+<meta property="og:title" content="Heartpost – someone sent you their heartbeat">
+<meta property="og:description" content="Open it to feel it beat.">
+<meta property="og:image" content="https://daeniels83.github.io/heartpost/play/og.png">
+<meta name="theme-color" content="#cc0f38">
+<link rel="icon" href="icon.png">
+<!--
+  Heartpost webes lejátszó. Az app ugyanezt a linket állítja elő (HeartMessage.webURL):
+  /play?v=1&b=<BPM másodpercenként, vesszővel>&s=<forrás>&t=<unix idő>&th=<téma>&hs=<rezgésstílus>&m=<üzenet>
+  Minden adat a linkben van; az oldal semmit nem tölt le és nem küld el, nincs követés.
+  Ha az app telepítve van, a Universal Link miatt iPhone-on eleve az app nyílik meg.
+-->
+<style>
+:root { --bg1:#ff5c73; --bg2:#cc0f38; --fg:#fff; --heart1:#ff5c73; --heart2:#cc0f38; --accent:#cc0f38; }
+[hidden] { display:none !important; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html, body { margin:0; min-height:100%; }
+body { min-height:100vh; min-height:100dvh; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  background:linear-gradient(180deg, var(--bg1), var(--bg2)); color:var(--fg);
+  font:16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "Segoe UI", Roboto, sans-serif;
+  padding:max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); text-align:center; }
+main { width:100%; max-width:420px; display:flex; flex-direction:column; align-items:center; gap:14px; }
+.eyebrow { font-size:15px; font-weight:600; opacity:.85; letter-spacing:.2px; }
+.message { font-size:26px; font-weight:700; margin:2px 0 0; min-height:0; word-break:break-word; }
+.meta { font-size:13px; opacity:.75; }
+.heart-wrap { position:relative; width:220px; height:200px; margin:18px 0 6px; cursor:pointer; }
+.heart { width:100%; height:100%; transform-origin:50% 55%; filter:drop-shadow(0 14px 30px rgba(0,0,0,.25)); will-change:transform; }
+.ring { position:absolute; left:50%; top:52%; width:200px; height:200px; margin:-100px 0 0 -100px; border-radius:50%;
+  border:2px solid currentColor; opacity:0; pointer-events:none; }
+.bpm { font-size:64px; font-weight:800; line-height:1; font-variant-numeric:tabular-nums; }
+.bpm small { font-size:20px; font-weight:600; opacity:.8; margin-left:6px; }
+.chart { width:100%; height:84px; }
+.stats { display:flex; width:100%; justify-content:space-around; font-size:13px; opacity:.85; }
+.stats b { display:block; font-size:20px; opacity:1; }
+button.play { appearance:none; border:0; border-radius:999px; padding:16px 28px; width:100%; font:inherit; font-size:18px; font-weight:700;
+  background:var(--fg); color:var(--accent); cursor:pointer; box-shadow:0 10px 24px rgba(0,0,0,.18); margin-top:6px; }
+button.play:active { transform:scale(.98); }
+.hint { font-size:13px; opacity:.75; min-height:1.4em; }
+.cta { display:flex; flex-direction:column; gap:10px; width:100%; margin-top:10px; }
+.cta a { display:block; padding:13px 18px; border-radius:999px; color:var(--fg); text-decoration:none; font-weight:600;
+  border:1.5px solid color-mix(in srgb, var(--fg) 55%, transparent); }
+.cta a.primary { background:color-mix(in srgb, var(--fg) 16%, transparent); }
+.brand { margin-top:18px; font-size:13px; opacity:.7; }
+.brand a { color:inherit; }
+.error .hide-on-error { display:none !important; }
+@media (prefers-reduced-motion: reduce) { .ring { display:none; } }
+</style>
+</head>
+<body>
+<main id="app">
+  <div class="eyebrow" id="eyebrow"></div>
+  <p class="message hide-on-error" id="message" hidden></p>
+  <div class="meta hide-on-error" id="meta"></div>
+
+  <div class="heart-wrap hide-on-error" id="heartWrap" aria-hidden="true">
+    <div class="ring" id="ring1"></div><div class="ring" id="ring2"></div>
+    <svg class="heart" id="heart" viewBox="0 0 100 90">
+      <defs><linearGradient id="hg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" id="hg1" stop-color="#ff5c73"/><stop offset="1" id="hg2" stop-color="#cc0f38"/></linearGradient></defs>
+      <path fill="url(#hg)" d="M50 88 C47 86 6 60 6 30 C6 14 18 4 31 4 C40 4 46 9 50 15 C54 9 60 4 69 4 C82 4 94 14 94 30 C94 60 53 86 50 88 Z"/>
+    </svg>
+  </div>
+
+  <div class="bpm hide-on-error"><span id="bpm">--</span><small>BPM</small></div>
+  <svg class="chart hide-on-error" id="chart" viewBox="0 0 300 84" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <div class="stats hide-on-error" id="stats"></div>
+
+  <button class="play hide-on-error" id="play" type="button"></button>
+  <div class="hint hide-on-error" id="hint"></div>
+
+  <div class="cta">
+    <a class="primary" id="openApp" href="#" hidden></a>
+    <a id="getApp" href="https://apps.apple.com/app/id6832922928"></a>
+  </div>
+  <div class="brand">♥ Heartpost · <a href="../privacy/" id="privacy"></a></div>
+</main>
+
+<script>
+"use strict";
+
+// ---- Szövegek (az app 10 nyelve) ----
+const STRINGS = {
+  en: { eyebrow:"Someone sent you their heartbeat", play:"Tap to feel it", stop:"Stop", again:"Play again",
+        avg:"Average", min:"Min", max:"Max", sec:"s", open:"Open in Heartpost", get:"Get Heartpost on the App Store",
+        privacy:"Privacy", vib:"Your phone vibrates with every beat.", sound:"Turn the sound on to hear every beat.",
+        bad:"This heartbeat link is incomplete.", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"Demo" },
+  hu: { eyebrow:"Valaki elküldte neked a szívverését", play:"Koppints, és érezd", stop:"Leállítás", again:"Újra",
+        avg:"Átlag", min:"Min", max:"Max", sec:"mp", open:"Megnyitás a Heartpostban", get:"Heartpost az App Store-ban",
+        privacy:"Adatvédelem", vib:"A telefonod minden dobbanásnál rezeg.", sound:"Kapcsold be a hangot, hogy halld a dobbanásokat.",
+        bad:"Ez a szívverés-link hiányos.", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"Demó" },
+  de: { eyebrow:"Jemand hat dir seinen Herzschlag geschickt", play:"Tippen und fühlen", stop:"Stopp", again:"Nochmal",
+        avg:"Schnitt", min:"Min", max:"Max", sec:"s", open:"In Heartpost öffnen", get:"Heartpost im App Store",
+        privacy:"Datenschutz", vib:"Dein Handy vibriert bei jedem Schlag.", sound:"Schalte den Ton ein, um jeden Schlag zu hören.",
+        bad:"Dieser Herzschlag-Link ist unvollständig.", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"Demo" },
+  es: { eyebrow:"Alguien te ha enviado su latido", play:"Toca para sentirlo", stop:"Detener", again:"Otra vez",
+        avg:"Media", min:"Mín", max:"Máx", sec:"s", open:"Abrir en Heartpost", get:"Heartpost en el App Store",
+        privacy:"Privacidad", vib:"Tu teléfono vibra con cada latido.", sound:"Activa el sonido para oír cada latido.",
+        bad:"Este enlace de latido está incompleto.", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"Demo" },
+  fi: { eyebrow:"Joku lähetti sinulle sydämenlyöntinsä", play:"Napauta ja tunne", stop:"Lopeta", again:"Uudelleen",
+        avg:"Keskiarvo", min:"Min", max:"Maks", sec:"s", open:"Avaa Heartpostissa", get:"Heartpost App Storesta",
+        privacy:"Tietosuoja", vib:"Puhelimesi värähtää jokaisella lyönnillä.", sound:"Laita äänet päälle kuullaksesi lyönnit.",
+        bad:"Tämä sydänlinkki on puutteellinen.", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"Demo" },
+  fr: { eyebrow:"Quelqu’un t’a envoyé son battement de cœur", play:"Touche pour le sentir", stop:"Arrêter", again:"Rejouer",
+        avg:"Moyenne", min:"Min", max:"Max", sec:"s", open:"Ouvrir dans Heartpost", get:"Heartpost sur l’App Store",
+        privacy:"Confidentialité", vib:"Ton téléphone vibre à chaque battement.", sound:"Active le son pour entendre chaque battement.",
+        bad:"Ce lien de battement est incomplet.", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"Démo" },
+  it: { eyebrow:"Qualcuno ti ha inviato il suo battito", play:"Tocca per sentirlo", stop:"Ferma", again:"Di nuovo",
+        avg:"Media", min:"Min", max:"Max", sec:"s", open:"Apri in Heartpost", get:"Heartpost su App Store",
+        privacy:"Privacy", vib:"Il telefono vibra a ogni battito.", sound:"Attiva l’audio per sentire ogni battito.",
+        bad:"Questo link del battito è incompleto.", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"Demo" },
+  nb: { eyebrow:"Noen har sendt deg hjerteslaget sitt", play:"Trykk og kjenn", stop:"Stopp", again:"Igjen",
+        avg:"Snitt", min:"Min", max:"Maks", sec:"s", open:"Åpne i Heartpost", get:"Heartpost i App Store",
+        privacy:"Personvern", vib:"Telefonen vibrerer for hvert slag.", sound:"Slå på lyden for å høre hvert slag.",
+        bad:"Denne hjerteslag-lenken er ufullstendig.", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"Demo" },
+  pl: { eyebrow:"Ktoś wysłał ci bicie swojego serca", play:"Dotknij, by poczuć", stop:"Zatrzymaj", again:"Jeszcze raz",
+        avg:"Średnio", min:"Min", max:"Maks", sec:"s", open:"Otwórz w Heartpost", get:"Heartpost w App Store",
+        privacy:"Prywatność", vib:"Telefon wibruje przy każdym uderzeniu.", sound:"Włącz dźwięk, by słyszeć każde uderzenie.",
+        bad:"Ten link jest niekompletny.", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"Demo" },
+  zh: { eyebrow:"有人给你发来了TA的心跳", play:"轻点感受", stop:"停止", again:"再听一次",
+        avg:"平均", min:"最低", max:"最高", sec:"秒", open:"在 Heartpost 中打开", get:"在 App Store 获取 Heartpost",
+        privacy:"隐私", vib:"每次心跳手机都会振动。", sound:"打开声音即可听到每一次心跳。",
+        bad:"此心跳链接不完整。", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"演示" },
+};
+const langCode = (navigator.language || "en").toLowerCase().replace(/^no|^nn/, "nb").slice(0, 2);
+const L = STRINGS[langCode] || STRINGS.en;
+document.documentElement.lang = STRINGS[langCode] ? langCode : "en";
+
+// ---- Témák (ThemeStyle.swift) ----
+const THEMES = {
+  classic:  { bg:["#ff5c73","#cc0f38"], heart:["#ffffff","#ffd6dd"], fg:"#ffffff", accent:"#cc0f38" },
+  rose:     { bg:["#ffd1dc","#ff8fab"], heart:["#ff9eb8","#e5577e"], fg:"#7a1235", accent:"#e5577e" },
+  night:    { bg:["#1e1b4b","#5b21b6"], heart:["#f472b6","#be185d"], fg:"#ffffff", accent:"#db2777" },
+  gold:     { bg:["#fde68a","#d4a017"], heart:["#fbbf24","#b45309"], fg:"#5b3a00", accent:"#b45309" },
+  valentine:{ bg:["#ff4d8d","#b0124f"], heart:["#ffffff","#ffc2d6"], fg:"#ffffff", accent:"#d81b60" },
+};
+// Hangszín és rezgésminta rezgésstílusonként (HeartbeatSound.swift).
+const VOICES = {
+  classic:     { lub:1.0,  dub:0.65, drive:1.6, vib:[45, 30] },
+  soft:        { lub:0.7,  dub:0.4,  drive:1.1, vib:[25, 18] },
+  strong:      { lub:1.0,  dub:0.9,  drive:2.6, vib:[70, 55] },
+  butterflies: { lub:0.85, dub:0.55, drive:1.6, vib:[40, 28], flutter:true },
+};
+
+const $ = id => document.getElementById(id);
+const text = (id, value) => { $(id).textContent = value; };
+
+// ---- Link beolvasása (HeartMessage.init(url:)) ----
+const q = new URLSearchParams(location.search);
+const samples = (q.get("b") || "").split(",").map(Number).filter(n => Number.isFinite(n) && n >= 25 && n <= 250).slice(0, 60);
+const theme = THEMES[q.get("th")] ? q.get("th") : "classic";
+const style = VOICES[q.get("hs")] ? q.get("hs") : "classic";
+const note = (q.get("m") || "").slice(0, 80);
+const source = { watch:L.watch, airpods:L.airpods, demo:L.demo }[q.get("s")] || "";
+const created = Number(q.get("t")) > 0 ? new Date(Number(q.get("t")) * 1000) : null;
+
+const t = THEMES[theme];
+const root = document.documentElement.style;
+root.setProperty("--bg1", t.bg[0]); root.setProperty("--bg2", t.bg[1]);
+root.setProperty("--fg", t.fg); root.setProperty("--accent", t.accent);
+$("hg1").setAttribute("stop-color", t.heart[0]); $("hg2").setAttribute("stop-color", t.heart[1]);
+
+text("eyebrow", L.eyebrow);
+text("getApp", L.get);
+text("privacy", L.privacy);
+const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+if (isApple && samples.length) {
+  // Ha az app telepítve van, ez nyitja meg közvetlenül (a Universal Link általában már előbb elkapja).
+  $("openApp").href = "heartpost://play" + location.search;
+  text("openApp", L.open);
+  $("openApp").hidden = false;
+}
+
+function setup() {
+  if (note) { text("message", "“" + note + "”"); $("message").hidden = false; }
+  const fmt = created ? new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle:"medium", timeStyle:"short" }).format(created) : "";
+  text("meta", [source, fmt, samples.length + " " + L.sec].filter(Boolean).join(" · "));
+
+  const avg = Math.round(samples.reduce((a, b) => a + b, 0) / samples.length);
+  text("bpm", avg);
+  $("stats").innerHTML = "";
+  [[L.avg, avg], [L.min, Math.round(Math.min(...samples))], [L.max, Math.round(Math.max(...samples))]].forEach(([label, value]) => {
+    const div = document.createElement("div");
+    const b = document.createElement("b"); b.textContent = value;
+    div.append(b, label);
+    $("stats").append(div);
+  });
+  drawChart();
+  text("play", L.play);
+  $("play").addEventListener("click", toggle);
+  $("heartWrap").addEventListener("click", toggle);
+}
+
+// ---- Grafikon ----
+const lo = () => Math.min(...samples) - 3, hi = () => Math.max(...samples) + 3;
+function point(i, v) {
+  const x = samples.length > 1 ? (i / (samples.length - 1)) * 296 + 2 : 150;
+  const y = 80 - ((v - lo()) / (hi() - lo())) * 76;
+  return [x, y];
+}
+function drawChart() {
+  const pts = samples.map((v, i) => point(i, v).map(n => n.toFixed(1)).join(",")).join(" ");
+  $("chart").innerHTML =
+    `<polyline points="${pts}" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<clipPath id="done"><rect id="doneRect" x="0" y="0" width="0" height="84"/></clipPath>` +
+    `<polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" clip-path="url(#done)"/>`;
+}
+
+// ---- Ütések időpontjai (HeartbeatPlayer.beats) ----
+const duration = samples.length;
+function bpmAt(time) {
+  if (samples.length < 2) return samples[0];
+  const pos = Math.min(Math.max(time, 0), samples.length - 1);
+  const i = Math.floor(pos), next = Math.min(i + 1, samples.length - 1);
+  return samples[i] + (samples[next] - samples[i]) * (pos - i);
+}
+function beats() {
+  const list = [];
+  for (let time = 0; time < duration; time += 60 / bpmAt(time)) list.push({ time, bpm: bpmAt(time) });
+  return list;
+}
+
+// ---- Hang: ugyanaz a szintézis, mint a videóban ----
+const RATE = 44100;
+function thump(data, at, base, length, amp, drive) {
+  const start = Math.floor(at * RATE), total = Math.floor(length * RATE), norm = Math.tanh(drive);
+  let phase = 0;
+  for (let i = 0; i < total; i++) {
+    const p = start + i; if (p >= data.length) break;
+    const tt = i / RATE;
+    phase += 2 * Math.PI * base * (1 + 0.6 * Math.exp(-tt / 0.03)) / RATE;
+    const env = tt < 0.004 ? tt / 0.004 : Math.exp(-(tt - 0.004) / (length * 0.3));
+    const tone = Math.sin(phase) + 0.5 * Math.sin(2 * phase) + 0.3 * Math.sin(3 * phase);
+    data[p] += amp * env * Math.tanh(drive * tone) / norm;
+  }
+}
+function render(ctx, list) {
+  const voice = VOICES[style];
+  const buffer = ctx.createBuffer(1, Math.ceil((duration + 0.5) * RATE), RATE);
+  const data = buffer.getChannelData(0);
+  for (const beat of list) {
+    const interval = 60 / beat.bpm, dub = Math.min(0.16, interval * 0.3);
+    thump(data, beat.time, 60, 0.17, voice.lub, voice.drive);
+    thump(data, beat.time + dub, 82, 0.12, voice.dub, voice.drive);
+    if (voice.flutter) for (let s = 1; s <= 3; s++) {
+      const at = beat.time + dub + 0.05 * s;
+      if (at >= beat.time + interval - 0.05) break;
+      thump(data, at, 320, 0.04, 0.22 - 0.05 * (s - 1), 1);
+    }
+  }
+  let peak = 0; for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
+  if (peak > 0) for (let i = 0; i < data.length; i++) data[i] *= 0.85 / peak;
+  return buffer;
+}
+function vibrationPattern(list) {
+  const voice = VOICES[style], pattern = [];
+  let cursor = 0;
+  const on = (at, ms) => { const wait = Math.max(0, Math.round(at * 1000 - cursor)); pattern.push(wait, ms); cursor += wait + ms; };
+  pattern.push(0); // a minta szünettel kezdődik
+  for (const beat of list) {
+    const dub = Math.min(0.16, (60 / beat.bpm) * 0.3);
+    on(beat.time, voice.vib[0]);
+    on(beat.time + dub, voice.vib[1]);
+    if (voice.flutter) for (let s = 1; s <= 3; s++) on(beat.time + dub + 0.05 * s, 12);
+  }
+  return pattern;
+}
+
+// ---- Lejátszás ----
+let ctx = null, sourceNode = null, startAt = 0, schedule = [], frame = 0, playing = false;
+const canVibrate = typeof navigator.vibrate === "function";
+
+function toggle() { playing ? stop(true) : start(); }
+
+function start() {
+  schedule = beats();
+  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+  ctx.resume();
+  sourceNode = ctx.createBufferSource();
+  sourceNode.buffer = render(ctx, schedule);
+  sourceNode.connect(ctx.destination);
+  startAt = ctx.currentTime + 0.08;
+  sourceNode.start(startAt);
+  if (canVibrate) navigator.vibrate(vibrationPattern(schedule));
+  playing = true;
+  text("play", L.stop);
+  text("hint", canVibrate ? L.vib : L.sound);
+  frame = requestAnimationFrame(tick);
+}
+
+function stop(user) {
+  playing = false;
+  cancelAnimationFrame(frame);
+  try { sourceNode && sourceNode.stop(); } catch (e) {}
+  if (canVibrate) navigator.vibrate(0);
+  $("heart").style.transform = "";
+  text("play", user ? L.play : L.again);
+}
+
+function pulse(dt, dub) {
+  const lub = dt >= 0 ? Math.exp(-dt / 0.09) : 0;
+  const d2 = dt - dub;
+  return lub + (d2 >= 0 ? 0.6 * Math.exp(-d2 / 0.08) : 0);
+}
+
+function tick() {
+  const now = ctx.currentTime - startAt;
+  if (now >= duration + 0.3) { stop(false); return; }
+  let index = -1;
+  for (let i = 0; i < schedule.length && schedule[i].time <= now; i++) index = i;
+  if (index >= 0) {
+    const beat = schedule[index];
+    const dt = now - beat.time;
+    const scale = 1 + 0.12 * Math.min(1.2, pulse(dt, Math.min(0.16, (60 / beat.bpm) * 0.3)));
+    $("heart").style.transform = `scale(${scale.toFixed(3)})`;
+    text("bpm", Math.round(bpmAt(now)));
+    ["ring1", "ring2"].forEach((id, k) => {
+      const age = now - (schedule[index - k] ? schedule[index - k].time : -9);
+      const ring = $(id).style;
+      ring.opacity = Math.max(0, 0.5 - age * 0.45).toFixed(3);
+      ring.transform = `scale(${(0.85 + age * 0.9).toFixed(3)})`;
+    });
+  }
+  const x = Math.min(1, Math.max(0, now / Math.max(1, duration - 1))) * 300;
+  const rect = document.getElementById("doneRect");
+  if (rect) rect.setAttribute("width", x.toFixed(1));
+  frame = requestAnimationFrame(tick);
+}
+
+document.addEventListener("visibilitychange", () => { if (document.hidden && playing) stop(true); });
+
+if (!samples.length) {
+  document.body.classList.add("error");
+  text("eyebrow", L.bad);
+} else {
+  setup();
+}
+</script>
+</body>
+</html>
