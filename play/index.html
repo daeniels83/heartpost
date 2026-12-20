@@ -50,10 +50,14 @@ button.play:active { transform:scale(.98); }
 .brand { margin-top:18px; font-size:13px; opacity:.7; }
 .brand a { color:inherit; }
 .error .hide-on-error { display:none !important; }
+.pattern { position:fixed; inset:0; pointer-events:none; overflow:hidden; z-index:0; }
+.pattern span { position:absolute; line-height:1; color:#fff; transform:translate(-50%,-50%); }
+main { position:relative; z-index:1; }
 @media (prefers-reduced-motion: reduce) { .ring { display:none; } }
 </style>
 </head>
 <body>
+<div class="pattern" id="pattern" aria-hidden="true"></div>
 <main id="app">
   <div class="eyebrow" id="eyebrow"></div>
   <p class="message hide-on-error" id="message" hidden></p>
@@ -139,6 +143,13 @@ const THEMES = {
   night:    { bg:["#1e1b4b","#5b21b6"], heart:["#f472b6","#be185d"], fg:"#ffffff", accent:"#db2777" },
   gold:     { bg:["#fde68a","#d4a017"], heart:["#fbbf24","#b45309"], fg:"#5b3a00", accent:"#b45309" },
   valentine:{ bg:["#ff4d8d","#b0124f"], heart:["#ffffff","#ffc2d6"], fg:"#ffffff", accent:"#d81b60" },
+  christmas:{ bg:["#1f7a4d","#0b3b26"], heart:["#f05252","#b91c1c"], fg:"#ffffff", accent:"#c62828" },
+};
+// Háttérminta (ThemePattern a HeartMessageFactory.swift-ben): [x%, y%, méret px, szög]
+const PATTERNS = {
+  valentine: { glyph:"\u2665\uFE0E", opacity:.22, items:[[8,12,34,-15],[88,9,44,12],[16,86,40,10],[82,88,30,-20],[50,5,22,0],[95,48,26,18],[4,48,22,-8],[62,95,22,25]] },
+  christmas: { glyph:"\u2744\uFE0E", opacity:.26, items:[[8,13,34,0],[88,10,44,15],[15,87,30,30],[83,89,28,-10],[52,5,20,20],[95,50,22,5],[4,50,20,-20],[63,96,20,40],
+    [28,9,8,0],[72,20,7,0],[36,95,8,0],[92,70,7,0],[12,32,7,0],[24,66,6,0],[86,34,6,0]] },
 };
 // Hangszín és rezgésminta rezgésstílusonként (HeartbeatSound.swift).
 const VOICES = {
@@ -164,6 +175,16 @@ const t = THEMES[theme];
 const root = document.documentElement.style;
 root.setProperty("--bg1", t.bg[0]); root.setProperty("--bg2", t.bg[1]);
 root.setProperty("--fg", t.fg); root.setProperty("--accent", t.accent);
+if (PATTERNS[theme]) {
+  const pat = PATTERNS[theme];
+  pat.items.forEach(([x, y, size, angle]) => {
+    const span = document.createElement("span");
+    // A kis méretűek hópettyek (kör), a nagyok a minta jelei.
+    span.textContent = size < 10 ? "\u25CF" : pat.glyph;
+    span.style.cssText = `left:${x}%;top:${y}%;font-size:${size}px;opacity:${pat.opacity};transform:translate(-50%,-50%) rotate(${angle}deg)`;
+    $("pattern").append(span);
+  });
+}
 $("hg1").setAttribute("stop-color", t.heart[0]); $("hg2").setAttribute("stop-color", t.heart[1]);
 
 text("eyebrow", L.eyebrow);
