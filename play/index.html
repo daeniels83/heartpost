@@ -14,6 +14,7 @@
 <!--
   Heartpost webes lejátszó. Az app ugyanezt a linket állítja elő (HeartMessage.webURL):
   /play?v=1&b=<BPM másodpercenként, vesszővel>&s=<forrás>&t=<unix idő>&th=<téma>&hs=<rezgésstílus>&m=<üzenet>
+       &pb=<a párod BPM-jei (Duett)>&o=<nyitás unix ideje (Időkapszula)>
   Minden adat a linkben van; az oldal semmit nem tölt le és nem küld el, nincs követés.
   Ha az app telepítve van, a Universal Link miatt iPhone-on eleve az app nyílik meg.
 -->
@@ -65,6 +66,15 @@ button.play:active { transform:scale(.98); }
 .pattern { position:fixed; inset:0; pointer-events:none; overflow:hidden; z-index:0; }
 .pattern span { position:absolute; line-height:1; color:#fff; transform:translate(-50%,-50%); }
 main { position:relative; z-index:1; }
+.capsule { display:none; flex-direction:column; align-items:center; gap:10px; }
+.sealed .capsule { display:flex; }
+.sealed .hide-on-error { display:none !important; }
+.capsule .gift { font-size:96px; line-height:1; margin:18px 0 4px; filter:drop-shadow(0 14px 30px rgba(0,0,0,.25)); animation:glow 1.6s ease-in-out infinite alternate; }
+@keyframes glow { from { transform:scale(1); } to { transform:scale(1.06); } }
+.capsule h1 { margin:0; font-size:28px; }
+.capsule p { margin:0; font-size:15px; opacity:.85; }
+.capsule .when { font-weight:700; font-size:17px; opacity:1; margin-top:8px; }
+.capsule .count { font-size:40px; font-weight:800; font-variant-numeric:tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .ring { display:none; } }
 </style>
 </head>
@@ -72,6 +82,13 @@ main { position:relative; z-index:1; }
 <div class="pattern" id="pattern" aria-hidden="true"></div>
 <main id="app">
   <div class="eyebrow" id="eyebrow"></div>
+  <div class="capsule" id="capsule">
+    <div class="gift" aria-hidden="true">🎁</div>
+    <h1 id="capsuleTitle"></h1>
+    <p id="capsuleText"></p>
+    <p class="when" id="capsuleWhen"></p>
+    <div class="count" id="capsuleCount"></div>
+  </div>
   <p class="message hide-on-error" id="message" hidden></p>
   <div class="meta hide-on-error" id="meta"></div>
 
@@ -115,52 +132,62 @@ const STRINGS = {
         avg:"Average", min:"Min", max:"Max", sec:"s", open:"Open in Heartpost", get:"Get Heartpost on the App Store",
         privacy:"Privacy", vib:"Your phone vibrates with every beat.", sound:"Turn the sound on to hear every beat.",
         bad:"This heartbeat link is incomplete.", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"Demo",
-        duet:"Duet: someone answered your heartbeat", you:"You", love:"Your love", sync:"How in sync your hearts were" },
+        duet:"Duet: someone answered your heartbeat", you:"You", love:"Your love", sync:"How in sync your hearts were",
+        capsule:"Time Capsule", capsuleText:"Someone sealed a heartbeat in here for you. It opens only at the chosen moment.", opens:"Opens", day:"d" },
   hu: { eyebrow:"Valaki elküldte neked a szívverését", play:"Koppints, és érezd", stop:"Leállítás", again:"Újra",
         avg:"Átlag", min:"Min", max:"Max", sec:"mp", open:"Megnyitás a Heartpostban", get:"Heartpost az App Store-ban",
         privacy:"Adatvédelem", vib:"A telefonod minden dobbanásnál rezeg.", sound:"Kapcsold be a hangot, hogy halld a dobbanásokat.",
         bad:"Ez a szívverés-link hiányos.", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"Demó",
-        duet:"Duett: valaki válaszolt a szívverésedre", you:"Te", love:"A párod", sync:"Ennyire vert egy ütemre a szívetek" },
+        duet:"Duett: valaki válaszolt a szívverésedre", you:"Te", love:"A párod", sync:"Ennyire vert egy ütemre a szívetek",
+        capsule:"Időkapszula", capsuleText:"Valaki egy szívverést zárt ide neked. Csak a megadott időpontban nyílik ki.", opens:"Nyílik", day:"nap" },
   de: { eyebrow:"Jemand hat dir seinen Herzschlag geschickt", play:"Tippen und fühlen", stop:"Stopp", again:"Nochmal",
         avg:"Schnitt", min:"Min", max:"Max", sec:"s", open:"In Heartpost öffnen", get:"Heartpost im App Store",
         privacy:"Datenschutz", vib:"Dein Handy vibriert bei jedem Schlag.", sound:"Schalte den Ton ein, um jeden Schlag zu hören.",
         bad:"Dieser Herzschlag-Link ist unvollständig.", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"Demo",
-        duet:"Duett: Jemand hat auf deinen Herzschlag geantwortet", you:"Du", love:"Dein Schatz", sync:"So sehr schlugen eure Herzen im Gleichtakt" },
+        duet:"Duett: Jemand hat auf deinen Herzschlag geantwortet", you:"Du", love:"Dein Schatz", sync:"So sehr schlugen eure Herzen im Gleichtakt",
+        capsule:"Zeitkapsel", capsuleText:"Jemand hat hier einen Herzschlag für dich eingeschlossen. Sie öffnet sich erst zum gewählten Zeitpunkt.", opens:"Öffnet sich", day:"T" },
   es: { eyebrow:"Alguien te ha enviado su latido", play:"Toca para sentirlo", stop:"Detener", again:"Otra vez",
         avg:"Media", min:"Mín", max:"Máx", sec:"s", open:"Abrir en Heartpost", get:"Heartpost en el App Store",
         privacy:"Privacidad", vib:"Tu teléfono vibra con cada latido.", sound:"Activa el sonido para oír cada latido.",
         bad:"Este enlace de latido está incompleto.", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"Demo",
-        duet:"Dúo: alguien ha respondido a tu latido", you:"Tú", love:"Tu amor", sync:"Así de sincronizados latieron vuestros corazones" },
+        duet:"Dúo: alguien ha respondido a tu latido", you:"Tú", love:"Tu amor", sync:"Así de sincronizados latieron vuestros corazones",
+        capsule:"Cápsula del tiempo", capsuleText:"Alguien ha guardado aquí un latido para ti. Solo se abre en el momento elegido.", opens:"Se abre", day:"d" },
   fi: { eyebrow:"Joku lähetti sinulle sydämenlyöntinsä", play:"Napauta ja tunne", stop:"Lopeta", again:"Uudelleen",
         avg:"Keskiarvo", min:"Min", max:"Maks", sec:"s", open:"Avaa Heartpostissa", get:"Heartpost App Storesta",
         privacy:"Tietosuoja", vib:"Puhelimesi värähtää jokaisella lyönnillä.", sound:"Laita äänet päälle kuullaksesi lyönnit.",
         bad:"Tämä sydänlinkki on puutteellinen.", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"Demo",
-        duet:"Duetto: joku vastasi sydämenlyönteihisi", you:"Sinä", love:"Rakkaasi", sync:"Näin samassa tahdissa sydämenne löivät" },
+        duet:"Duetto: joku vastasi sydämenlyönteihisi", you:"Sinä", love:"Rakkaasi", sync:"Näin samassa tahdissa sydämenne löivät",
+        capsule:"Aikakapseli", capsuleText:"Joku sulki tänne sydämenlyönnit sinulle. Se aukeaa vasta valittuna hetkenä.", opens:"Aukeaa", day:"pv" },
   fr: { eyebrow:"Quelqu’un t’a envoyé son battement de cœur", play:"Touche pour le sentir", stop:"Arrêter", again:"Rejouer",
         avg:"Moyenne", min:"Min", max:"Max", sec:"s", open:"Ouvrir dans Heartpost", get:"Heartpost sur l’App Store",
         privacy:"Confidentialité", vib:"Ton téléphone vibre à chaque battement.", sound:"Active le son pour entendre chaque battement.",
         bad:"Ce lien de battement est incomplet.", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"Démo",
-        duet:"Duo : quelqu’un a répondu à ton battement de cœur", you:"Toi", love:"Ton amour", sync:"À quel point vos cœurs ont battu à l’unisson" },
+        duet:"Duo : quelqu’un a répondu à ton battement de cœur", you:"Toi", love:"Ton amour", sync:"À quel point vos cœurs ont battu à l’unisson",
+        capsule:"Capsule temporelle", capsuleText:"Quelqu’un a scellé ici un battement de cœur pour toi. Elle ne s’ouvre qu’au moment choisi.", opens:"Ouverture", day:"j" },
   it: { eyebrow:"Qualcuno ti ha inviato il suo battito", play:"Tocca per sentirlo", stop:"Ferma", again:"Di nuovo",
         avg:"Media", min:"Min", max:"Max", sec:"s", open:"Apri in Heartpost", get:"Heartpost su App Store",
         privacy:"Privacy", vib:"Il telefono vibra a ogni battito.", sound:"Attiva l’audio per sentire ogni battito.",
         bad:"Questo link del battito è incompleto.", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"Demo",
-        duet:"Duetto: qualcuno ha risposto al tuo battito", you:"Tu", love:"Il tuo amore", sync:"Quanto i vostri cuori hanno battuto all’unisono" },
+        duet:"Duetto: qualcuno ha risposto al tuo battito", you:"Tu", love:"Il tuo amore", sync:"Quanto i vostri cuori hanno battuto all’unisono",
+        capsule:"Capsula del tempo", capsuleText:"Qualcuno ha chiuso qui un battito per te. Si apre solo nel momento scelto.", opens:"Si apre", day:"g" },
   nb: { eyebrow:"Noen har sendt deg hjerteslaget sitt", play:"Trykk og kjenn", stop:"Stopp", again:"Igjen",
         avg:"Snitt", min:"Min", max:"Maks", sec:"s", open:"Åpne i Heartpost", get:"Heartpost i App Store",
         privacy:"Personvern", vib:"Telefonen vibrerer for hvert slag.", sound:"Slå på lyden for å høre hvert slag.",
         bad:"Denne hjerteslag-lenken er ufullstendig.", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"Demo",
-        duet:"Duett: Noen svarte på hjerteslaget ditt", you:"Du", love:"Kjæresten din", sync:"Så i takt slo hjertene deres" },
+        duet:"Duett: Noen svarte på hjerteslaget ditt", you:"Du", love:"Kjæresten din", sync:"Så i takt slo hjertene deres",
+        capsule:"Tidskapsel", capsuleText:"Noen har låst inne et hjerteslag til deg her. Den åpnes først på det valgte tidspunktet.", opens:"Åpnes", day:"d" },
   pl: { eyebrow:"Ktoś wysłał ci bicie swojego serca", play:"Dotknij, by poczuć", stop:"Zatrzymaj", again:"Jeszcze raz",
         avg:"Średnio", min:"Min", max:"Maks", sec:"s", open:"Otwórz w Heartpost", get:"Heartpost w App Store",
         privacy:"Prywatność", vib:"Telefon wibruje przy każdym uderzeniu.", sound:"Włącz dźwięk, by słyszeć każde uderzenie.",
         bad:"Ten link jest niekompletny.", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"Demo",
-        duet:"Duet: ktoś odpowiedział na bicie twojego serca", you:"Ty", love:"Twoja miłość", sync:"Tak zgodnie biły wasze serca" },
+        duet:"Duet: ktoś odpowiedział na bicie twojego serca", you:"Ty", love:"Twoja miłość", sync:"Tak zgodnie biły wasze serca",
+        capsule:"Kapsuła czasu", capsuleText:"Ktoś zamknął tu dla ciebie bicie serca. Otworzy się dopiero w wybranym momencie.", opens:"Otwarcie", day:"d" },
   zh: { eyebrow:"有人给你发来了TA的心跳", play:"轻点感受", stop:"停止", again:"再听一次",
         avg:"平均", min:"最低", max:"最高", sec:"秒", open:"在 Heartpost 中打开", get:"在 App Store 获取 Heartpost",
         privacy:"隐私", vib:"每次心跳手机都会振动。", sound:"打开声音即可听到每一次心跳。",
         bad:"此心跳链接不完整。", watch:"Apple Watch", airpods:"AirPods Pro 3", demo:"演示",
-        duet:"合拍：有人回应了你的心跳", you:"你", love:"TA", sync:"你们心跳的合拍程度" },
+        duet:"合拍：有人回应了你的心跳", you:"你", love:"TA", sync:"你们心跳的合拍程度",
+        capsule:"时间胶囊", capsuleText:"有人在这里为你封存了一段心跳。它只会在设定的时刻打开。", opens:"开启时间", day:"天" },
 };
 const langCode = (navigator.language || "en").toLowerCase().replace(/^no|^nn/, "nb").slice(0, 2);
 const L = STRINGS[langCode] || STRINGS.en;
@@ -202,6 +229,8 @@ const note = (q.get("m") || "").slice(0, 80);
 const partner = (q.get("pb") || "").split(",").filter(Boolean).map(Number).filter(n => Number.isFinite(n) && n >= 25 && n <= 250).slice(0, 60);
 const isDuet = partner.length > 0 && samples.length > 0;
 const source = { watch:L.watch, airpods:L.airpods, demo:L.demo }[q.get("s")] || "";
+// Időkapszula: a nyitás időpontja; addig csak a lezárt kapszula látszik.
+const opensAt = Number(q.get("o")) > 0 ? new Date(Number(q.get("o")) * 1000) : null;
 const created = Number(q.get("t")) > 0 ? new Date(Number(q.get("t")) * 1000) : null;
 
 const t = THEMES[theme];
@@ -437,9 +466,37 @@ function tick() {
 
 document.addEventListener("visibilitychange", () => { if (document.hidden && playing) stop(true); });
 
+function showCapsule() {
+  document.body.classList.add("sealed");
+  text("eyebrow", "");
+  text("capsuleTitle", L.capsule);
+  text("capsuleText", L.capsuleText);
+  const fmt = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle:"long", timeStyle:"short" }).format(opensAt);
+  text("capsuleWhen", L.opens + ": " + fmt);
+  const pad = n => String(n).padStart(2, "0");
+  const update = () => {
+    const left = Math.max(0, Math.ceil((opensAt - Date.now()) / 1000));
+    if (left === 0) {
+      // Eljött az idő: kinyílik, és jöhet a szívverés.
+      clearInterval(timer);
+      document.body.classList.remove("sealed");
+      text("eyebrow", L.eyebrow);
+      setup();
+      return;
+    }
+    const days = Math.floor(left / 86400);
+    const clock = pad(Math.floor(left % 86400 / 3600)) + ":" + pad(Math.floor(left % 3600 / 60)) + ":" + pad(left % 60);
+    text("capsuleCount", (days ? days + " " + L.day + " " : "") + clock);
+  };
+  const timer = setInterval(update, 1000);
+  update();
+}
+
 if (!samples.length) {
   document.body.classList.add("error");
   text("eyebrow", L.bad);
+} else if (opensAt && opensAt > Date.now()) {
+  showCapsule();
 } else {
   setup();
 }
